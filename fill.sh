@@ -73,19 +73,32 @@ upload() {
     echo "nothing to upload"
     return
   fi
-  local out key
+  local out upload key
   out=$(mktemp -d)
+  upload=$(mktemp -d)
   key="$RUNNER_TEMP/signing-key"
   (umask 077 && printf '%s' "${NIX_SIGNING_KEY:?}" > "$key")
-  # The binary cache store signs each path as it writes its narinfo.
+  # A binary cache store accepts a path only when it already serves the
+  # path's references. Seeding the scratch cache with the narinfos of
+  # references that cache.nixos.org serves satisfies that check without
+  # copying their NARs; the copy then signs each missing path.
+  local path hash nar
+  while read -r path; do
+    hash=$(basename "$path" | cut -d- -f1)
+    curl -sSfL --retry 3 -o "$out/$hash.narinfo" "$upstream/$hash.narinfo"
+  done < <(xargs nix-store --query --references < "$missing" | sort -u | grep -vxF -f "$missing" || true)
   xargs nix copy --no-recursive --to "file://$out?compression=zstd&secret-key=$key" < "$missing"
   rm -f "$key"
-  # Release assets are flat, so the NARs move beside their narinfo files. The
+  # Release assets are flat, so each NAR sits beside its narinfo. The
   # signature covers the path, NAR hash, size, and references, not the URL.
-  sed -i 's|^URL: nar/|URL: |' "$out"/*.narinfo
-  mv "$out"/nar/* "$out"/
-  rmdir "$out/nar"
-  rm -f "$out/nix-cache-info"
+  while read -r path; do
+    hash=$(basename "$path" | cut -d- -f1)
+    nar=$(sed -n 's|^URL: nar/||p' "$out/$hash.narinfo")
+    mv "$out/nar/$nar" "$upload/$nar"
+    sed 's|^URL: nar/|URL: |' "$out/$hash.narinfo" > "$upload/$hash.narinfo"
+  done < "$missing"
+  rm -rf "$out"
+  out=$upload
   local count new
   count=$(gh release view "$release" --json assets --jq '.assets | length')
   new=$(find "$out" -type f | wc -l)
