@@ -38,8 +38,9 @@ jobs:
         run: |
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/install-nix" https://releases.nixos.org/nix/nix-2.36.0/install
           echo "8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  $RUNNER_TEMP/install-nix" | sha256sum -c -
-          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add \
-            --nix-extra-conf-file <(printf 'experimental-features = nix-command flakes\nmax-jobs = auto\ncores = 0\n')
+          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add
+          mkdir -p "$HOME/.config/nix"
+          printf 'experimental-features = nix-command flakes\nmax-jobs = auto\ncores = 0\n' > "$HOME/.config/nix/nix.conf"
           echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
 
       - name: Build
