@@ -1,0 +1,8 @@
+# nixpkgs attributes, relative to legacyPackages.<system>, built at each
+# revision on every runner system. Only the store paths cache.nixos.org lacks
+# are uploaded.
+#
+# The musl Clang wrappers: cache.nixos.org builds each cross to the other
+# architecture but not the one to the build machine's own architecture.
+pkgsCross.musl64.clangStdenv.cc
+pkgsCross.aarch64-multiplatform-musl.clangStdenv.cc

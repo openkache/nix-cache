@@ -1,0 +1,55 @@
+name: Fill cache
+
+# Daily: a no-op unless a new weekly nixpkgs snapshot lacks a target path.
+# Manual: build one nixpkgs commit.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: "nixpkgs commit (default: the newest weekly snapshots)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fill
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The official installer, pinned by version and checksum; it verifies
+      # the Nix tarball it downloads.
+      - name: Install Nix
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/install-nix" https://releases.nixos.org/nix/nix-2.36.0/install
+          echo "8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  $RUNNER_TEMP/install-nix" | sha256sum -c -
+          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add \
+            --nix-extra-conf-file <(printf 'experimental-features = nix-command flakes\nmax-jobs = auto\ncores = 0\n')
+          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: ./fill.sh build
+
+      # Only this step sees the signing key.
+      - name: Sign and upload
+        env:
+          NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./fill.sh upload
