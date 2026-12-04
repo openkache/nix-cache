@@ -17,7 +17,10 @@ set -euo pipefail
 readonly upstream=https://cache.nixos.org
 readonly release=cache
 readonly cache_url="https://github.com/${GITHUB_REPOSITORY:?}/releases/download/${release}"
-readonly weekly_releases="https://api.flakehub.com/f/DeterminateSystems/nixpkgs-weekly/releases?offset=0&limit=2"
+readonly weekly_releases=https://api.flakehub.com/f/DeterminateSystems/nixpkgs-weekly/releases
+# The newest snapshots this run fills; the API returns newest first and
+# ignores a limit parameter.
+readonly weekly_count=2
 # A release holds at most 1000 assets; stop before that so pruning is a
 # deliberate step.
 readonly max_assets=950
@@ -33,7 +36,7 @@ revisions() {
     fi
     echo "$REVISION"
   else
-    curl -sSf --retry 3 "$weekly_releases" | jq -r '.[].revision'
+    curl -sSf --retry 3 "$weekly_releases" | jq -r --argjson n "$weekly_count" '.[:$n][].revision'
   fi
 }
 
