@@ -29,6 +29,10 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: write
+      # Build provenance attestations: the OIDC token Sigstore signs with,
+      # and the attestation store.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -49,8 +53,23 @@ jobs:
         run: ./fill.sh build
 
       # Only this step sees the signing key.
-      - name: Sign and upload
+      - name: Sign
+        id: sign
         env:
           NIX_SIGNING_KEY: ${{ secrets.NIX_SIGNING_KEY }}
+        run: |
+          ./fill.sh sign
+          echo "files=$(find "$RUNNER_TEMP/upload" -type f | wc -l)" >> "$GITHUB_OUTPUT"
+
+      # Records, through Sigstore, that this workflow at this commit produced
+      # each NAR and narinfo; `gh attestation verify` checks a downloaded file.
+      - name: Attest build provenance
+        if: steps.sign.outputs.files != '0'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/upload/*
+
+      - name: Upload
+        env:
           GH_TOKEN: ${{ github.token }}
         run: ./fill.sh upload

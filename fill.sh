@@ -6,8 +6,9 @@
 #                    system at each nixpkgs revision, then writes the store paths
 #                    that neither cache.nixos.org nor this cache has to
 #                    $RUNNER_TEMP/missing.txt
-#   fill.sh upload   signs those paths with $NIX_SIGNING_KEY and uploads them as
-#                    release assets
+#   fill.sh sign     signs those paths with $NIX_SIGNING_KEY and writes each
+#                    NAR and narinfo to $RUNNER_TEMP/upload
+#   fill.sh upload   uploads those files as release assets
 #
 # Revisions: $REVISION when set (one nixpkgs commit), otherwise the newest
 # FlakeHub weekly nixos-unstable snapshots, the candidates OpenKache's
@@ -25,6 +26,7 @@ readonly weekly_count=2
 # deliberate step.
 readonly max_assets=950
 readonly missing="${RUNNER_TEMP:?}/missing.txt"
+readonly upload="$RUNNER_TEMP/upload"
 here=$(cd "$(dirname "$0")" && pwd)
 readonly here
 
@@ -71,14 +73,14 @@ build() {
   cat "$missing"
 }
 
-upload() {
+sign() {
+  mkdir -p "$upload"
   if [ ! -s "$missing" ]; then
-    echo "nothing to upload"
+    echo "nothing to sign"
     return
   fi
-  local out upload key
+  local out key
   out=$(mktemp -d)
-  upload=$(mktemp -d)
   key="$RUNNER_TEMP/signing-key"
   (umask 077 && printf '%s' "${NIX_SIGNING_KEY:?}" > "$key")
   # A binary cache store accepts a path only when it already serves the
@@ -101,21 +103,28 @@ upload() {
     sed 's|^URL: nar/|URL: |' "$out/$hash.narinfo" > "$upload/$hash.narinfo"
   done < "$missing"
   rm -rf "$out"
-  out=$upload
+}
+
+upload() {
   local count new
+  new=$(find "$upload" -type f | wc -l)
+  if [ "$new" -eq 0 ]; then
+    echo "nothing to upload"
+    return
+  fi
   count=$(gh release view "$release" --json assets --jq '.assets | length')
-  new=$(find "$out" -type f | wc -l)
   if [ $((count + new)) -gt "$max_assets" ]; then
     echo "The $release release would hold $((count + new)) assets (limit $max_assets); prune old paths first." >&2
     exit 1
   fi
   # NAR files first, so a narinfo is never served before its NAR.
-  gh release upload "$release" --clobber "$out"/*.nar.*
-  gh release upload "$release" --clobber "$out"/*.narinfo
+  gh release upload "$release" --clobber "$upload"/*.nar.*
+  gh release upload "$release" --clobber "$upload"/*.narinfo
 }
 
 case "${1:-}" in
   build) build ;;
+  sign) sign ;;
   upload) upload ;;
-  *) echo "usage: fill.sh build|upload" >&2; exit 2 ;;
+  *) echo "usage: fill.sh build|sign|upload" >&2; exit 2 ;;
 esac

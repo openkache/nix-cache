@@ -29,6 +29,16 @@ download URL is the cache. A run whose paths are all cached uploads nothing.
 Every path is built from an unmodified nixpkgs commit, so anyone can rebuild
 it and compare.
 
+## Verify
+
+Nix checks each narinfo's signature against the key above. Each uploaded NAR
+and narinfo also has a GitHub build provenance attestation, signed through
+Sigstore, that names the workflow run and commit that produced it:
+
+```
+gh attestation verify <downloaded file> -R openkache/nix-cache
+```
+
 ## Limits
 
 A release holds at most 1000 assets; the upload stops at 950, and old paths
