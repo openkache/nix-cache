@@ -41,6 +41,8 @@ gh attestation verify <downloaded file> -R openkache/nix-cache
 
 ## Limits
 
-A release holds at most 1000 assets; the upload stops at 950, and old paths
-are then pruned by hand. Add a target to `targets.txt` when a toolchain
-change needs another path that cache.nixos.org does not build.
+A release holds at most 1000 assets. Each run first deletes the paths that
+none of the 8 newest weekly snapshots needs; a path built for a manual
+`revision` outside that window is pruned on the next run. Add a target to
+`targets.txt` when a toolchain change needs another path that cache.nixos.org
+does not build.
