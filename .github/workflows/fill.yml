@@ -20,7 +20,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Frees release assets that no recent weekly snapshot needs, before fill
+  # uploads more.
+  prune:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/install-nix
+      - name: Prune
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./fill.sh prune
+
   fill:
+    needs: prune
     strategy:
       fail-fast: false
       matrix:
@@ -35,17 +51,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The official installer, pinned by version and checksum; it verifies
-      # the Nix tarball it downloads.
-      - name: Install Nix
-        run: |
-          curl -sSfL --retry 3 -o "$RUNNER_TEMP/install-nix" https://releases.nixos.org/nix/nix-2.36.0/install
-          echo "8388dfd4d3c3a0c2dc79f764d453eafcc244255f47c93c1958f4775af22f0353  $RUNNER_TEMP/install-nix" | sha256sum -c -
-          sh "$RUNNER_TEMP/install-nix" --no-daemon --yes --no-channel-add
-          mkdir -p "$HOME/.config/nix"
-          printf 'experimental-features = nix-command flakes\nmax-jobs = auto\ncores = 0\n' > "$HOME/.config/nix/nix.conf"
-          echo "$HOME/.nix-profile/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/install-nix
 
       - name: Build
         env:
